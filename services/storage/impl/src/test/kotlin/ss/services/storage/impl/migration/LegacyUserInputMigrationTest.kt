@@ -23,6 +23,7 @@
 package ss.services.storage.impl.migration
 
 import androidx.room.Room
+import androidx.room.migration.Migration
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -64,6 +65,7 @@ class LegacyUserInputMigrationTest {
             CURRENT_DATABASE_VERSION,
             true,
             LegacyUserInputMigration,
+            outboxMigration(),
         )
 
         migrated.use { database ->
@@ -71,6 +73,7 @@ class LegacyUserInputMigrationTest {
             database.assertLegacyCommentsPreserved()
             database.assertLegacyHighlightsPreserved()
             database.assertCurrentUserInputPreserved()
+            assertEquals(0, database.rowCount("user_input_outbox"))
             assertFalse(database.hasTable("annotations"))
             assertFalse(database.hasTable("comments"))
             assertFalse(database.hasTable("highlights"))
@@ -81,7 +84,7 @@ class LegacyUserInputMigrationTest {
             SabbathSchoolDatabase::class.java,
             testDatabase,
         )
-            .addMigrations(LegacyUserInputMigration)
+            .addMigrations(LegacyUserInputMigration, outboxMigration())
             .allowMainThreadQueries()
             .build()
         try {
@@ -189,6 +192,7 @@ class LegacyUserInputMigrationTest {
 
     private fun SupportSQLiteDatabase.assertAllUserInputCleared() {
         assertEquals(0, rowCount("user_input"))
+        assertEquals(0, rowCount("user_input_outbox"))
         assertEquals(0, rowCount("legacy_annotations_v26"))
         assertEquals(0, rowCount("legacy_comments_v26"))
         assertEquals(0, rowCount("legacy_highlights_v26"))
@@ -209,9 +213,18 @@ class LegacyUserInputMigrationTest {
             cursor.getInt(0) == 1
         }
 
+    /**
+     * Resolve the future production migration reflectively so this regression test compiles on
+     * the affected schema-33 base and fails before any production implementation is introduced.
+     */
+    private fun outboxMigration(): Migration =
+        Class.forName("ss.services.storage.impl.migration.UserInputOutboxMigration")
+            .getField("INSTANCE")
+            .get(null) as Migration
+
     private companion object {
         const val TEST_DATABASE_FILENAME = "legacy-user-input-migration-test"
-        const val CURRENT_DATABASE_VERSION = 33
+        const val CURRENT_DATABASE_VERSION = 34
         const val ANNOTATION_INDEX = "2025-q1-lesson-1-en-pdf-a-7"
         const val PDF_INDEX = "2025-q1-lesson-1-en-pdf-a"
         const val PAGE_INDEX = 7
