@@ -42,6 +42,10 @@ dependencies {
     implementation(projects.libraries.prefs.api)
     implementation(projects.libraries.storage.api)
 
+    testImplementation(libs.bundles.testing.common)
+    testImplementation(projects.libraries.foundation.coroutines.test)
+    testImplementation(projects.libraries.storage.test)
+
     ksp(libs.androidx.hilt.compiler)
     ksp(libs.google.hilt.compiler)
 }

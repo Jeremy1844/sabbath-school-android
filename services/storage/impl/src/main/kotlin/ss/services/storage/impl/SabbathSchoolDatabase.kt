@@ -69,10 +69,12 @@ import ss.libraries.storage.api.entity.ResourceEntity
 import ss.libraries.storage.api.entity.SegmentEntity
 import ss.libraries.storage.api.entity.UserEntity
 import ss.libraries.storage.api.entity.UserInputEntity
+import ss.libraries.storage.api.entity.UserInputOutboxEntity
 import ss.libraries.storage.api.entity.VideoClipEntity
 import ss.libraries.storage.api.entity.VideoInfoEntity
 import ss.services.storage.impl.migration.LegacySegmentsMigration
 import ss.services.storage.impl.migration.LegacyUserInputMigration
+import ss.services.storage.impl.migration.UserInputOutboxMigration
 
 @Database(
     entities = [
@@ -90,6 +92,7 @@ import ss.services.storage.impl.migration.LegacyUserInputMigration
         FontFileEntity::class,
         SegmentEntity::class,
         UserInputEntity::class,
+        UserInputOutboxEntity::class,
         DocumentEntity::class,
         ResourceEntity::class,
         FeedEntity::class,
@@ -100,7 +103,7 @@ import ss.services.storage.impl.migration.LegacyUserInputMigration
         LegacyReadCommentsV26Entity::class,
         LegacyReadHighlightsV26Entity::class,
     ],
-    version = 33,
+    version = 34,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 2, to = 3),
@@ -189,7 +192,7 @@ internal abstract class SabbathSchoolDatabase : RoomDatabase() {
 
         private fun buildDatabase(context: Context): SabbathSchoolDatabase =
             Room.databaseBuilder(context, SabbathSchoolDatabase::class.java, DATABASE_NAME)
-                .addMigrations(LegacyUserInputMigration)
+                .addMigrations(LegacyUserInputMigration, UserInputOutboxMigration)
                 .setQueryCoroutineContext(Dispatchers.IO)
                 .build()
     }

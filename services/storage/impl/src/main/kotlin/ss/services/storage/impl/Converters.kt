@@ -38,6 +38,7 @@ import dev.zacsweers.moshix.adapters.AdaptedBy
 import io.adventech.blockkit.model.BlockItem
 import io.adventech.blockkit.model.Style
 import io.adventech.blockkit.model.input.UserInput
+import io.adventech.blockkit.model.input.UserInputRequest
 import io.adventech.blockkit.model.resource.Credit
 import io.adventech.blockkit.model.resource.Feature
 import io.adventech.blockkit.model.resource.PdfAux
@@ -103,6 +104,9 @@ internal object Converters {
     }
     private val userInputAdapter: JsonAdapter<UserInput> by lazy {
         moshi.adapter(UserInput::class.java)
+    }
+    private val userInputRequestAdapter: JsonAdapter<UserInputRequest> by lazy {
+        moshi.adapter(UserInputRequest::class.java)
     }
     private val segmentsAdapter: JsonAdapter<List<Segment>> by lazy {
         val listDataType: Type = Types.newParameterizedType(List::class.java, Segment::class.java)
@@ -223,6 +227,14 @@ internal object Converters {
 
     @TypeConverter
     fun fromUserInput(input: UserInput?): String? = userInputAdapter.toJson(input)
+
+    @TypeConverter
+    fun toUserInputRequest(value: String?): UserInputRequest? = value?.let { jsonString ->
+        userInputRequestAdapter.fromJson(jsonString)
+    }
+
+    @TypeConverter
+    fun fromUserInputRequest(input: UserInputRequest?): String? = userInputRequestAdapter.toJson(input)
 
     @TypeConverter
     fun toSegments(value: String?): List<Segment>? = value?.let { jsonString ->

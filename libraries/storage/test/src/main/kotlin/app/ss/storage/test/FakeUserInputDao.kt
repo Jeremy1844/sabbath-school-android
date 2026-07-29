@@ -27,9 +27,21 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import ss.libraries.storage.api.dao.UserInputDao
 import ss.libraries.storage.api.entity.UserInputEntity
+import ss.libraries.storage.api.entity.UserInputOutboxEntity
 
 @VisibleForTesting(otherwise = VisibleForTesting.NONE)
 class FakeUserInputDao : FakeBaseDao<UserInputEntity>(), UserInputDao {
+
+    val outboxItems = mutableMapOf<String, UserInputOutboxEntity>()
+
+    override suspend fun insertItem(item: UserInputEntity) {
+        items.removeAll { it.localId == item.localId }
+        items.add(item)
+    }
+
+    override suspend fun insertAll(items: List<UserInputEntity>) {
+        items.forEach { insertItem(it) }
+    }
 
     override fun getDocumentInput(documentId: String): Flow<List<UserInputEntity>> {
         return flowOf(items.toList().filter { it.documentId == documentId })
@@ -39,8 +51,42 @@ class FakeUserInputDao : FakeBaseDao<UserInputEntity>(), UserInputDao {
         return items.find { it.localId == localId }?.id
     }
 
+    override suspend fun getInput(localId: String): UserInputEntity? {
+        return items.find { it.localId == localId }
+    }
+
+    override suspend fun getDocumentInputOnce(documentId: String): List<UserInputEntity> {
+        return items.filter { it.documentId == documentId }
+    }
+
+    override suspend fun getOutbox(localId: String): UserInputOutboxEntity? {
+        return outboxItems[localId]
+    }
+
+    override suspend fun getDocumentOutbox(documentId: String): List<UserInputOutboxEntity> {
+        return outboxItems.values.filter { it.documentId == documentId }
+    }
+
+    override suspend fun insertOutbox(item: UserInputOutboxEntity) {
+        outboxItems[item.localId] = item
+    }
+
+    override suspend fun deleteOutbox(localId: String, revision: Long): Int {
+        val item = outboxItems[localId]
+        return if (item?.revision == revision) {
+            outboxItems.remove(localId)
+            1
+        } else {
+            0
+        }
+    }
+
     override fun clearCurrent() {
         items.clear()
+    }
+
+    override fun clearOutbox() {
+        outboxItems.clear()
     }
 
     override fun clearLegacyAnnotations() = Unit

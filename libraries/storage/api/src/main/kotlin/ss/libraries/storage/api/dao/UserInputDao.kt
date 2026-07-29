@@ -23,10 +23,13 @@
 package ss.libraries.storage.api.dao
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 import ss.libraries.storage.api.entity.UserInputEntity
+import ss.libraries.storage.api.entity.UserInputOutboxEntity
 
 @Dao
 interface UserInputDao : BaseDao<UserInputEntity> {
@@ -37,9 +40,49 @@ interface UserInputDao : BaseDao<UserInputEntity> {
     @Query("SELECT id FROM user_input WHERE localId = :localId")
     fun getId(localId: String): String?
 
+    @Query("SELECT * FROM user_input WHERE localId = :localId")
+    suspend fun getInput(localId: String): UserInputEntity?
+
+    @Query("SELECT * FROM user_input WHERE documentId = :documentId")
+    suspend fun getDocumentInputOnce(documentId: String): List<UserInputEntity>
+
+    @Query("SELECT * FROM user_input_outbox WHERE localId = :localId")
+    suspend fun getOutbox(localId: String): UserInputOutboxEntity?
+
+    @Query("SELECT * FROM user_input_outbox WHERE documentId = :documentId")
+    suspend fun getDocumentOutbox(documentId: String): List<UserInputOutboxEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertOutbox(item: UserInputOutboxEntity)
+
+    @Query("DELETE FROM user_input_outbox WHERE localId = :localId AND revision = :revision")
+    suspend fun deleteOutbox(localId: String, revision: Long): Int
+
+    @Transaction
+    suspend fun saveLocalInput(item: UserInputEntity, outbox: UserInputOutboxEntity) {
+        insertItem(item)
+        insertOutbox(outbox)
+    }
+
+    @Transaction
+    suspend fun markOutboxUploaded(item: UserInputOutboxEntity): Boolean {
+        if (getOutbox(item.localId) != item) return false
+        insertOutbox(item.copy(uploaded = true))
+        return true
+    }
+
+    @Transaction
+    suspend fun acceptRemoteInput(item: UserInputEntity, revision: Long): Boolean {
+        if (getOutbox(item.localId)?.revision != revision) return false
+        insertItem(item)
+        deleteOutbox(item.localId, revision)
+        return true
+    }
+
     @Transaction
     fun clear() {
         clearCurrent()
+        clearOutbox()
         clearLegacyAnnotations()
         clearLegacyComments()
         clearLegacyHighlights()
@@ -47,6 +90,9 @@ interface UserInputDao : BaseDao<UserInputEntity> {
 
     @Query("DELETE FROM user_input")
     fun clearCurrent()
+
+    @Query("DELETE FROM user_input_outbox")
+    fun clearOutbox()
 
     @Query("DELETE FROM legacy_annotations_v26")
     fun clearLegacyAnnotations()

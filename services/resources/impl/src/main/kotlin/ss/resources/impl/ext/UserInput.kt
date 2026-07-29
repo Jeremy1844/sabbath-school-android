@@ -82,3 +82,19 @@ fun UserInputRequest.toInput(id: String, timestamp: Long): UserInput {
         UserInputRequest.Unknown -> throw IllegalArgumentException("Unknown UserInput type")
     }
 }
+
+fun UserInput.toRequestOrNull(): UserInputRequest? {
+    return when (this) {
+        is UserInput.Annotation -> UserInputRequest.Annotation(blockId, pdfId, data)
+        is UserInput.Appeal -> UserInputRequest.Appeal(blockId, appeal)
+        is UserInput.Checklist -> UserInputRequest.Checklist(blockId, checked)
+        is UserInput.Comment -> UserInputRequest.Comment(blockId, comment)
+        is UserInput.Completion -> UserInputRequest.Completion(blockId, completion)
+        is UserInput.Highlights -> UserInputRequest.Highlights(blockId, highlights)
+        is UserInput.MultipleChoice -> UserInputRequest.MultipleChoice(blockId, choice)
+        is UserInput.Poll -> UserInputRequest.Poll(blockId, vote)
+        is UserInput.Question -> UserInputRequest.Question(blockId, answer)
+        is UserInput.Underlines -> UserInputRequest.Underlines(blockId, underlines)
+        UserInput.Unknown -> null
+    }
+}

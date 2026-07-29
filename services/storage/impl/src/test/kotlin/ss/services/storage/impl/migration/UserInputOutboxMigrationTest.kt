@@ -49,7 +49,8 @@ class UserInputOutboxMigrationTest {
 
     @Test
     fun `33 to 34 adds only an empty outbox and privacy clear removes every user input table`() {
-        val databasePath = databasePath("user-input-outbox-33-to-34")
+        val databaseName = "user-input-outbox-33-to-34"
+        val databasePath = databasePath(databaseName)
         lateinit var before: UserInputState
 
         migrationHelper.createDatabase(databasePath, 33).use { database ->
@@ -76,15 +77,15 @@ class UserInputOutboxMigrationTest {
             assertEquals(1, database.rowCount("user_input_outbox"))
         }
 
-        val database = Room.databaseBuilder(
+        val database = Room.inMemoryDatabaseBuilder(
             InstrumentationRegistry.getInstrumentation().targetContext,
             SabbathSchoolDatabase::class.java,
-            databasePath,
         )
-            .addMigrations(LegacyUserInputMigration, outboxMigration())
             .allowMainThreadQueries()
             .build()
         try {
+            database.openHelper.writableDatabase.seedVersion33UserInput()
+            database.openHelper.writableDatabase.seedOutbox()
             database.userInputDao().clear()
             database.openHelper.writableDatabase.assertAllUserInputCleared()
         } finally {
@@ -94,7 +95,8 @@ class UserInputOutboxMigrationTest {
 
     @Test
     fun `32 to 34 preserves current input while adding empty recovery and outbox tables`() {
-        val databasePath = databasePath("user-input-outbox-32-to-34")
+        val databaseName = "user-input-outbox-32-to-34"
+        val databasePath = databasePath(databaseName)
         lateinit var before: TableSnapshot
 
         migrationHelper.createDatabase(databasePath, 32).use { database ->

@@ -49,15 +49,10 @@ import ss.libraries.storage.api.dao.FeedGroupDao
 import ss.libraries.storage.api.dao.LanguagesDao
 import ss.libraries.storage.api.dao.ResourcesDao
 import ss.libraries.storage.api.dao.SegmentsDao
-import ss.libraries.storage.api.dao.UserInputDao
 import ss.libraries.storage.api.entity.BibleVersionEntity
 import ss.libraries.storage.api.entity.BlockItemEntity
 import ss.libraries.storage.api.entity.LanguageEntity
-import ss.libraries.storage.api.entity.UserInputEntity
-import ss.resources.impl.ext.localId
 import ss.resources.impl.ext.toEntity
-import ss.resources.impl.ext.toInput
-import ss.resources.impl.ext.type
 import ss.resources.impl.work.DownloadResourceWork
 import timber.log.Timber
 import java.util.Locale
@@ -82,7 +77,7 @@ internal class SyncHelperImpl @Inject constructor(
     private val feedGroupDao: FeedGroupDao,
     private val languagesDao: LanguagesDao,
     private val documentsDao: DocumentsDao,
-    private val userInputDao: UserInputDao,
+    private val userInputSync: UserInputSync,
     private val resourcesDao: ResourcesDao,
     private val segmentsDao: SegmentsDao,
     private val bibleVersionDao: BibleVersionDao,
@@ -176,54 +171,11 @@ internal class SyncHelperImpl @Inject constructor(
     }
 
     override fun syncUserInput(documentId: String) {
-        scope.launch(exceptionLogger) {
-            when (val response = safeApiCall(connectivityHelper) { resourcesApi.userInput(documentId) }) {
-                is NetworkResource.Failure -> {
-                    Timber.e("Failed to fetch user input for documentId: $documentId => ${response.throwable?.message}")
-                }
-                is NetworkResource.Success -> response.value.body()?.let { data ->
-                    withContext(dispatcherProvider.io) {
-                        userInputDao.insertAll(data.map { input ->
-                            // Compare timestamp with local timestamp here
-                            UserInputEntity(
-                                localId = input.localId(documentId),
-                                id = input.id,
-                                documentId = documentId,
-                                input = input,
-                                timestamp = input.timestamp,
-                            )
-                        })
-                    }
-                }
-            }
-        }
+        userInputSync.sync(documentId)
     }
 
     override fun saveUserInput(documentId: String, userInput: UserInputRequest) {
-        scope.launch(exceptionLogger) {
-            withContext(dispatcherProvider.io) {
-                val localId = userInput.localId(documentId)
-                val id = userInputDao.getId(localId)
-                val timestamp = System.currentTimeMillis()
-
-                userInputDao.insertItem(
-                    UserInputEntity(
-                        localId = localId,
-                        id = id,
-                        documentId = documentId,
-                        input = userInput.toInput(id ?: localId, timestamp),
-                        timestamp = timestamp,
-                    )
-                )
-            }
-
-            resourcesApi.saveUserInput(
-                inputType = userInput.type(),
-                documentId = documentId,
-                blockId = userInput.blockId,
-                userInput = userInput,
-            )
-        }
+        userInputSync.save(documentId, userInput)
     }
 
     override fun syncSegment(index: String) {
