@@ -37,6 +37,7 @@ extensions.configure<LibraryExtension> {
 
 foundry {
     features { compose() }
+    android { features { robolectric() } }
 }
 
 
@@ -63,6 +64,7 @@ dependencies {
     implementation(projects.services.media.ui)
     implementation(projects.services.resources.api)
 
+    testImplementation(libs.androidx.activity.compose)
     testImplementation(libs.bundles.testing.common)
 
     ksp(libs.circuit.codegen)
