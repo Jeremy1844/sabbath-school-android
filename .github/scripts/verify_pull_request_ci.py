@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Verify that pull requests run the same quality gates as pushes."""
+"""Verify pull-request parity and the complete Roborazzi task graph."""
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -11,6 +13,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PULL_REQUEST_WORKFLOW = ROOT / ".github" / "workflows" / "pull_request.yml"
 PUSH_WORKFLOW = ROOT / ".github" / "workflows" / "on_push.yml"
+ROBORAZZI_COMMAND = (
+    "./gradlew globalCiVerifyRoborazzi -Pfoundry.test.snapshots=true --stacktrace"
+)
+EXPECTED_QUALITY_COMMANDS = {
+    "./gradlew check",
+    ROBORAZZI_COMMAND,
+}
+REQUIRED_ROBORAZZI_TASKS = (
+    ":libraries:block-kit:ui:testReleaseUnitTest",
+    ":libraries:block-kit:ui:finalizeTestRoborazziRelease",
+    ":libraries:block-kit:ui:verifyRoborazziRelease",
+    ":libraries:block-kit:ui:ciVerifyRoborazzi",
+    ":globalCiVerifyRoborazzi",
+)
 
 
 def yaml_block(text: str, key: str, indent: int) -> str:
@@ -43,9 +59,54 @@ def gradle_quality_commands(job: str) -> set[str]:
         if not match:
             continue
         command = match.group(1)
-        if command == "./gradlew check" or "testDebugUnitTest" in command:
+        if (
+            command == "./gradlew check"
+            or "testDebugUnitTest" in command
+            or "globalCiVerifyRoborazzi" in command
+        ):
             commands.add(command)
     return commands
+
+
+def verify_roborazzi_task_graph(failures: list[str]) -> None:
+    """Prove the global CI aggregate reaches the release snapshot owner."""
+    wrapper = ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew")
+    command = [
+        str(wrapper),
+        "globalCiVerifyRoborazzi",
+        "-Pfoundry.test.snapshots=true",
+        "--stacktrace",
+        "--dry-run",
+        "--console=plain",
+    ]
+
+    try:
+        result = subprocess.run(
+            command,
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        failures.append(f"Unable to inspect Roborazzi Gradle task graph: {error}")
+        return
+
+    output = f"{result.stdout}\n{result.stderr}"
+    if result.returncode != 0:
+        failures.append(
+            "Roborazzi Gradle dry run failed with exit code "
+            f"{result.returncode}:\n{output[-2000:]}"
+        )
+        return
+
+    missing_tasks = [task for task in REQUIRED_ROBORAZZI_TASKS if task not in output]
+    if missing_tasks:
+        failures.append(
+            "Global Roborazzi task no longer reaches required release tasks: "
+            f"{missing_tasks}"
+        )
 
 
 def main() -> int:
@@ -110,19 +171,37 @@ def main() -> int:
         f"(push={sorted(push_quality_commands)}, PR={sorted(pull_request_quality_commands)})",
     )
     require(
-        push_quality_commands
-        == {
-            "./gradlew check",
-            "./gradlew testDebugUnitTest -Proborazzi.test.verify=true",
-        },
-        "Push quality command detection changed; review parity policy before updating it",
+        push_quality_commands == EXPECTED_QUALITY_COMMANDS,
+        "Push quality commands must run check plus complete global Roborazzi verification "
+        f"(expected={sorted(EXPECTED_QUALITY_COMMANDS)}, "
+        f"actual={sorted(push_quality_commands)})",
     )
+    require(
+        "testDebugUnitTest -Proborazzi.test.verify=true" not in quality,
+        "PR quality job must not use the incomplete app/app-tv debug screenshot gate",
+    )
+    require(
+        "testDebugUnitTest -Proborazzi.test.verify=true" not in push_build,
+        "Push quality job must not use the incomplete app/app-tv debug screenshot gate",
+    )
+    for forbidden in (
+        "recordRoborazzi",
+        "verifyAndRecordRoborazzi",
+        "roborazzi.test.record=true",
+        "roborazzi.cleanupOldScreenshots=true",
+    ):
+        require(
+            forbidden not in quality and forbidden not in push_build,
+            f"Quality jobs must verify without recording or deleting goldens: {forbidden}",
+        )
 
     require("runs-on: macos-latest" in release, "Existing release-build lane must remain on macOS")
     require(
         "./gradlew app:bundleRelease --stacktrace" in release,
         "Existing PR release bundle gate must be preserved",
     )
+
+    verify_roborazzi_task_graph(failures)
 
     if failures:
         print("Pull request CI policy violations:", file=sys.stderr)
