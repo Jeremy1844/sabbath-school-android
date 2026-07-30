@@ -38,7 +38,7 @@ jobs:
         run: ./gradlew check
 
       - name: Screenshot Tests
-        run: ./gradlew testDebugUnitTest -Proborazzi.test.verify=true
+        run: ./gradlew globalCiVerifyRoborazzi -Pfoundry.test.snapshots=true --stacktrace
 
   testing:
     name: Test Suite [Instrumented]

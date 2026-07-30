@@ -28,5 +28,4 @@ jobs:
         run: ./gradlew check
 
       - name: Screenshot Tests
-        run : ./gradlew testDebugUnitTest -Proborazzi.test.verify=true
-        # run: ./gradlew globalCiVerifyRoborazzi -Pfoundry.test.snapshots=true -Proborazzi.cleanupOldScreenshots=true --stacktrace
+        run: ./gradlew globalCiVerifyRoborazzi -Pfoundry.test.snapshots=true --stacktrace
